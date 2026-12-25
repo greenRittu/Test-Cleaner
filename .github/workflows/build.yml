@@ -13,20 +13,29 @@ jobs:
       - name: Install xtool
         run: brew install xtool-org/tap/xtool
 
-      - name: Check xtool commands and build
+      - name: Generate Xcode project and Build IPA
         run: |
-          xtool --help
-          xtool dev --help || true
-          xtool build --help || true
-          
-          # Пробуем собрать через xtool (без || true, чтобы увидеть ошибку)
-          xtool setup --use-xcode
-          xtool dev --build-only
+          # Генерируем стандартный Xcode-проект из xtool.yml и Package.swift
+          xtool dev generate-xcode-project
 
-      - name: Package IPA
-        run: |
-          APP_PATH=$(find . -maxdepth 5 -name "*.app" | head -n 1)
-          echo "Найден app: $APP_PATH"
+          # Находим сгенерированный .xcodeproj и имя схемы
+          PROJ_NAME=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          SCHEME_NAME=$(basename "$PROJ_NAME" .xcodeproj)
+
+          echo "Проект: $PROJ_NAME, Схема: $SCHEME_NAME"
+
+          # Собираем приложение под iPhone без подписи
+          xcodebuild -project "$PROJ_NAME" \
+            -scheme "$SCHEME_NAME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+          # Находим готовый .app и упаковываем в Cleaner.ipa
+          APP_PATH=$(find build -name "*.app" | head -n 1)
           mkdir -p Payload
           cp -r "$APP_PATH" Payload/
           zip -r Cleaner.ipa Payload
