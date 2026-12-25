@@ -1,3 +1,6 @@
+yaml
+name: Build Cleaner IPA
+
 on:
   workflow_dispatch:
 
@@ -11,15 +14,24 @@ jobs:
       - name: Build .app bundle
         run: |
           SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
-          swift build -c release \
-            --triple arm64-apple-ios17.0 \
-            --sdk "$SDK_PATH"
-
+          
+          # Собираем и смотрим, какие файлы создались в папке release
+          swift build -c release --triple arm64-apple-ios17.0 --sdk "$SDK_PATH"
           BIN_PATH=$(swift build -c release --triple arm64-apple-ios17.0 --sdk "$SDK_PATH" --show-bin-path)
-          EXEC_NAME=$(ls -F "$BIN_PATH" | grep '\*$' | sed 's/\*$//' | head -n 1)
+          
+          echo "Содержимое папки сборки:"
+          ls -la "$BIN_PATH"
+
+          # Ищем скомпилированный файл приложения (исполняемый или .dylib)
+          EXEC_FILE=$(find "$BIN_PATH" -maxdepth 1 -type f \( -perm +111 -o -name "*.dylib" \) ! -name "*.d" | head -n 1)
+
+          if [ -z "$EXEC_FILE" ]; then
+            echo "Исполняемый файл не найден!"
+            exit 1
+          fi
 
           mkdir -p Payload/Cleaner.app
-          cp "$BIN_PATH/$EXEC_NAME" Payload/Cleaner.app/Cleaner
+          cp "$EXEC_FILE" Payload/Cleaner.app/Cleaner
           cp Info.plist Payload/Cleaner.app/Info.plist
 
           /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable Cleaner" Payload/Cleaner.app/Info.plist
