@@ -1,0 +1,40 @@
+name: Build Cleaner IPA
+
+on:
+  workflow_dispatch: # Ручной запуск по кнопке
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install xtool
+        run: brew install xtool-org/tap/xtool
+
+      - name: Build .app bundle
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          swift build -c release \
+            --triple arm64-apple-ios17.0 \
+            --sdk "$SDK_PATH"
+
+          # Находим скомпилированный бинарник и упаковываем в .app
+          BIN_PATH=$(swift build -c release --triple arm64-apple-ios16.0 --sdk "$SDK_PATH" --show-bin-path)
+          EXEC_NAME=$(ls -F "$BIN_PATH" | grep '\*$' | sed 's/\*$//' | head -n 1)
+
+          mkdir -p Payload/Cleaner.app
+          cp "$BIN_PATH/$EXEC_NAME" Payload/Cleaner.app/Cleaner
+          cp Info.plist Payload/Cleaner.app/Info.plist
+
+          # Убеждаемся, что имя исполняемого файла в Info.plist совпадает
+          /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable Cleaner" Payload/Cleaner.app/Info.plist
+
+          zip -r Cleaner.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cleaner-IPA
+          path: Cleaner.ipa
